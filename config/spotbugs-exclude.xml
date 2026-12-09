@@ -48,6 +48,11 @@
     <Field name="client"/>
     <Bug pattern="UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR"/>
   </Match>
+  <Match>
+    <Class name="io.conduktor.ksm.source.ExecSourceAcl"/>
+    <Field name="~(command|parser|timeout)"/>
+    <Bug pattern="UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR"/>
+  </Match>
   <!-- HttpClient obeys Flow: onSubscribe runs before onNext. -->
   <Match>
     <Class name="io.conduktor.ksm.source.HttpTransport$LimitedBody"/>
