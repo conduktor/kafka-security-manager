@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Add `ExecSourceAcl` to read the policy from a program's standard output. The
   program runs without a shell, without KSM's credential variables, under a
   timeout and an output limit; a nonzero exit fails the cycle (#125).
+- Run KSM under tini in the Docker image. It forwards signals to Java and reaps
+  the processes the exec source kills, so `--init` is no longer needed.
 - Rebuild the Docker image on the `eclipse-temurin:25-jre-noble` index of
   2026-12-02, whose `ca-certificates` no longer trusts the emSign roots, and
   upgrade `ca-certificates` at build time (#138).
