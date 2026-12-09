@@ -229,6 +229,136 @@ class SynchronizerTest {
     assertEquals(0, b.creates + b.deletes);
   }
 
+  static String row(String topic) {
+    return "User:alice,Topic,LITERAL," + topic + ",Read,Allow,*\n";
+  }
+
+  static Source source(String... topics) {
+    var source = new Source();
+    source.document =
+        ParserTest.HEADER
+            + String.join("", Arrays.stream(topics).map(SynchronizerTest::row).toList());
+    return source;
+  }
+
+  static Map<String, Source> named(Source a, Source b) {
+    var sources = new LinkedHashMap<String, Source>();
+    sources.put("platform", a);
+    sources.put("payments", b);
+    return sources;
+  }
+
+  @Test
+  void severalSourcesApplyTheUnionOfTheirAcls() throws Exception {
+    var b = new Backend();
+    b.state.add(ParserTest.read("stale"));
+    var engine =
+        new AclSynchronizer(b, named(source("orders"), source("payments")), new Notice(), 1);
+    var plan = engine.cycle(false);
+    assertEquals(Set.of(ParserTest.read("orders"), ParserTest.read("payments")), b.state);
+    assertEquals(Set.of(ParserTest.read("stale")), plan.removed());
+  }
+
+  @Test
+  void oneFailingSourceFailsTheCycleAndNeverDeletesItsAcls() throws Exception {
+    var b = new Backend();
+    var platform = source("orders");
+    var payments = source("payments");
+    var n = new Notice();
+    var engine = new AclSynchronizer(b, named(platform, payments), n, 1);
+    engine.cycle(false);
+    var applied = Set.copyOf(b.state);
+    int reads = b.reads;
+    // The trap: the union of the healthy sources alone would delete every payments ACL.
+    payments.unavailable = true;
+    platform.document = ParserTest.HEADER + row("orders") + row("invoices");
+    var error = assertThrows(Exception.class, () -> engine.cycle(false));
+    assertTrue(error.getMessage().contains("reading source payments"), error.getMessage());
+    assertEquals(applied, b.state);
+    assertEquals(reads, b.reads);
+    assertEquals(1, n.failures);
+    // Nothing is committed for the healthy source either: it is read again in full.
+    assertEquals(1, platform.accepted);
+    payments.unavailable = false;
+    payments.unchanged = true;
+    engine.cycle(false);
+    assertEquals(2, platform.accepted);
+    assertEquals(
+        Set.of(ParserTest.read("orders"), ParserTest.read("invoices"), ParserTest.read("payments")),
+        b.state);
+  }
+
+  @Test
+  void oneInvalidSourceDocumentFailsTheCycleBeforeKafkaIsRead() {
+    var b = new Backend();
+    b.state.add(ParserTest.read("existing"));
+    var broken = source();
+    broken.document = "<html>error</html>";
+    var engine = new AclSynchronizer(b, named(source("orders"), broken), new Notice(), 1);
+    var error = assertThrows(Exception.class, () -> engine.cycle(false));
+    assertTrue(error.getMessage().contains("validating source payments"), error.getMessage());
+    assertEquals(0, b.reads);
+    assertEquals(Set.of(ParserTest.read("existing")), b.state);
+  }
+
+  @Test
+  void anUnchangedSourceKeepsItsLastValidatedAclsInTheUnion() throws Exception {
+    var b = new Backend();
+    var platform = source("orders");
+    var payments = source("payments");
+    var engine = new AclSynchronizer(b, named(platform, payments), new Notice(), 1);
+    engine.cycle(false);
+    platform.unchanged = true;
+    payments.document = ParserTest.HEADER + row("refunds");
+    engine.cycle(false);
+    assertEquals(Set.of(ParserTest.read("orders"), ParserTest.read("refunds")), b.state);
+    payments.unchanged = true;
+    b.state.remove(ParserTest.read("orders"));
+    engine.cycle(false);
+    assertEquals(Set.of(ParserTest.read("orders"), ParserTest.read("refunds")), b.state);
+  }
+
+  @Test
+  void aSourceUnchangedBeforeItsFirstSnapshotFailsTheCycle() {
+    var b = new Backend();
+    var payments = source("payments");
+    payments.unchanged = true;
+    var engine = new AclSynchronizer(b, named(source("orders"), payments), new Notice(), 1);
+    assertThrows(Exception.class, () -> engine.cycle(false));
+    assertEquals(0, b.reads);
+  }
+
+  @Test
+  void anAclListedByTwoSourcesStaysUntilBothDropIt() throws Exception {
+    var b = new Backend();
+    var platform = source("orders");
+    var payments = source("orders", "payments");
+    var engine = new AclSynchronizer(b, named(platform, payments), new Notice(), 1);
+    assertEquals(2, engine.cycle(false).added().size());
+    platform.document = ParserTest.HEADER;
+    assertTrue(engine.cycle(false).isEmpty());
+    assertTrue(b.state.contains(ParserTest.read("orders")));
+    payments.document = ParserTest.HEADER + row("payments");
+    assertEquals(Set.of(ParserTest.read("orders")), engine.cycle(false).removed());
+  }
+
+  @Test
+  void allowAndDenyFromDifferentSourcesAreBothAppliedSoKafkaDenies() throws Exception {
+    var b = new Backend();
+    var allow = source("orders");
+    var deny = source();
+    deny.document = ParserTest.HEADER + "User:alice,Topic,LITERAL,orders,Read,Deny,*\n";
+    var engine = new AclSynchronizer(b, named(allow, deny), new Notice(), 1);
+    engine.cycle(false);
+    assertEquals(2, b.state.size());
+    assertTrue(
+        b.state.stream()
+            .anyMatch(
+                acl ->
+                    acl.entry().permissionType()
+                        == org.apache.kafka.common.acl.AclPermissionType.DENY));
+  }
+
   @Test
   void setPlanPropertiesAcrossManyPolicies() {
     Random random = new Random(4821);

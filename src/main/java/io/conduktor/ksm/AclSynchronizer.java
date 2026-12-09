@@ -11,41 +11,70 @@ import org.slf4j.*;
 public final class AclSynchronizer {
   private static final Logger LOG = LoggerFactory.getLogger(AclSynchronizer.class);
   private final AclBackend backend;
-  private final SourceAcl source;
+  private final Map<String, SourceAcl> sources;
   private final Notification notification;
   private final int notifyAfter;
-  private Set<AclBinding> cached;
+  // Last validated ACLs of each source, so an unchanged source keeps its share of the union.
+  private Map<String, Set<AclBinding>> cached = Map.of();
   private int failures;
 
   public AclSynchronizer(
       AclBackend backend, SourceAcl source, Notification notification, int notifyAfter) {
+    this(backend, Map.of("", source), notification, notifyAfter);
+  }
+
+  /** Several sources are reconciled as the union of their ACLs. */
+  public AclSynchronizer(
+      AclBackend backend,
+      Map<String, ? extends SourceAcl> sources,
+      Notification notification,
+      int notifyAfter) {
+    if (sources.isEmpty()) throw new IllegalArgumentException("At least one source is required");
     this.backend = backend;
-    this.source = source;
+    this.sources = Collections.unmodifiableMap(new LinkedHashMap<>(sources));
     this.notification = notification;
     this.notifyAfter = Math.max(1, notifyAfter);
   }
 
-  /** A source failure never triggers reconciliation using stale cached state. */
+  /**
+   * A source failure never triggers reconciliation using stale cached state. With several sources,
+   * one failure fails the whole cycle: applying the union of the others would delete the ACLs of
+   * the source that failed.
+   */
   public ReconciliationPlan cycle(boolean dryRun) throws Exception {
     String phase = "reading source";
     try {
-      var candidate = source.fetch();
-      if (candidate.isPresent()) {
-        phase = "validating source";
-        var snapshot = candidate.get();
-        Set<AclBinding> parsed = Set.copyOf(snapshot.parser().parse(snapshot.document()));
-        parsed.forEach(Acls::validate);
-        cached = parsed;
-        snapshot.accept().run();
+      Map<String, Set<AclBinding>> next = new LinkedHashMap<>();
+      List<Runnable> accepts = new ArrayList<>();
+      for (var entry : sources.entrySet()) {
+        String name = entry.getKey(), label = name.isEmpty() ? "source" : "source " + name;
+        phase = "reading " + label;
+        var candidate = entry.getValue().fetch();
+        if (candidate.isPresent()) {
+          phase = "validating " + label;
+          var snapshot = candidate.get();
+          Set<AclBinding> parsed = Set.copyOf(snapshot.parser().parse(snapshot.document()));
+          parsed.forEach(Acls::validate);
+          next.put(name, parsed);
+          accepts.add(snapshot.accept());
+        } else if (cached.containsKey(name)) next.put(name, cached.get(name));
+        else
+          throw new IllegalStateException("Source returned unchanged without a validated snapshot");
       }
-      if (cached == null)
-        throw new IllegalStateException("Source returned unchanged without a validated snapshot");
+      // Commit only once every source is validated, so caches and cache tokens stay consistent.
+      cached = Collections.unmodifiableMap(next);
+      accepts.forEach(Runnable::run);
+      Set<AclBinding> desired = new HashSet<>();
+      cached.values().forEach(desired::addAll);
       phase = "reading Kafka ACLs";
       var observed = backend.list();
       observed.forEach(Acls::validate);
-      ReconciliationPlan plan = ReconciliationPlan.between(cached, observed);
+      ReconciliationPlan plan = ReconciliationPlan.between(desired, observed);
       LOG.debug(
-          "Validated {} desired ACLs; observed {} Kafka ACLs", cached.size(), observed.size());
+          "Validated {} desired ACLs from {} source(s); observed {} Kafka ACLs",
+          desired.size(),
+          cached.size(),
+          observed.size());
       if (!dryRun) {
         // Preserve add-before-remove semantics. Never delete after an unsuccessful create batch.
         phase = "creating Kafka ACLs";

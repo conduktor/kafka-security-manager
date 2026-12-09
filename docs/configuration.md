@@ -65,6 +65,43 @@ KSM rejects invalid or restricted header names, `If-None-Match` and `If-Modified
 
 S3 uses AWS SDK v2; review credential-provider precedence if multiple credential sources were configured. `source.s3.endpoint` supports a custom endpoint and enables path-style addressing. Provider compatibility beyond the local S3 HTTP contract tests requires separate qualification.
 
+## Several sources
+
+`sources` replaces `SOURCE_CLASS` when ACLs live in more than one place, for example one repository per team. Each entry has a name, a `class` and that source's settings, without the `source.<type>` prefix. Two entries can use the same class:
+
+```hocon
+sources {
+  platform {
+    class = "io.conduktor.ksm.source.GitHubSourceAcl"
+    user = "acme"
+    repo = "kafka-acls"
+    filepath = "platform.csv"
+    auth.token = ${?PLATFORM_GITHUB_TOKEN}
+  }
+  payments {
+    class = "io.conduktor.ksm.source.GitHubSourceAcl"
+    user = "acme"
+    repo = "payments-acls"
+    filepath = "acls.yml"
+    auth.token = ${?PAYMENTS_GITHUB_TOKEN}
+  }
+}
+```
+
+Without a configuration file, set the same structure as a JSON object in `KSM_SOURCES`. Setting both `SOURCE_CLASS` and `sources` is a configuration error. Names may contain letters, digits, `-` and `_`.
+
+A named source does not inherit the `SOURCE_*` variables or the example locations of the single-source settings: a forgotten `filename` or `repo` fails at startup instead of reading the example policy. It does get the protocol defaults in `source.named-defaults` (HTTP method, parser and `auth.type`, GitHub and GitLab hostnames and branch, Bitbucket Cloud API URL) and the limits in `source.defaults`.
+
+How sources combine:
+
+- **Union.** KSM applies every ACL listed by at least one source. An ACL listed by two sources stays until both drop it.
+- **All or nothing.** If one source can't be read or parsed, the whole cycle fails and nothing is applied. Applying the other sources alone would delete the ACLs of the one that failed. The failure names the source.
+- **Unchanged sources.** A source that reports no change since its last validated snapshot keeps its ACLs in the union.
+- **No arbitration.** KSM doesn't rank sources or reject overlaps. If one source allows what another denies, both ACLs are applied and Kafka's rule decides: a matching DENY wins over any ALLOW.
+- **Trust.** Any source can grant any principal anything. Give each source's write access only to people trusted with the whole cluster.
+
+Sources are read one after another, and `KSM_CYCLE_TIMEOUT_MS` covers all of them.
+
 ## Notifications and errors
 
 Slack uses `notification.slack.webhook`, `username`, `icon` and `channel` with their existing environment mappings. `notification.defaults.request.timeout.ms=10000` bounds requests.

@@ -115,6 +115,34 @@ class ProcessTest {
   }
 
   @Test
+  void ksmSourcesNamesTheSourceThatFailedAndNothingIsApplied() throws Exception {
+    Path present =
+        Files.writeString(temp.resolve("platform.csv"), ParserTest.HEADER + ParserTest.ROW);
+    var sources =
+        "{\"platform\": {\"class\": \"io.conduktor.ksm.source.FileSourceAcl\", \"filename\": \""
+            + present
+            + "\"}, \"payments\": {\"class\": \"io.conduktor.ksm.source.FileSourceAcl\","
+            + " \"filename\": \"/file-that-does-not-exist-ksm-test\"}}";
+    var result =
+        invoke(
+            """
+                ksm { readonly=false, refresh.frequency.ms=0 }
+                authorizer.admin-client-config."bootstrap.servers"="127.0.0.1:1"
+                """,
+            Map.of("KSM_SOURCES", sources),
+            List.of());
+    assertEquals(1, result.code);
+    assertTrue(result.err.contains("reading source payments"), result.err);
+    var both =
+        invoke(
+            "",
+            Map.of("KSM_SOURCES", sources, "SOURCE_CLASS", "io.conduktor.ksm.source.FileSourceAcl"),
+            List.of());
+    assertEquals(2, both.code);
+    assertTrue(both.err.contains("not both"), both.err);
+  }
+
+  @Test
   void invalidModeConfigurationFailsBeforeConnectingAndDoesNotEchoValues() throws Exception {
     var invalid = invoke("ksm.readonly=\"sensitive-invalid-value\"", Map.of(), List.of());
     assertEquals(2, invalid.code);

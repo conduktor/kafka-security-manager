@@ -107,13 +107,13 @@ public final class KafkaSecurityManager {
             },
             "ksm-stop");
     Runtime.getRuntime().addShutdownHook(shutdown);
-    try (var source = app.source();
+    try (var sources = app.sources();
         var notification = app.notification();
         var backend = app.backend()) {
       var synchronizer =
           new AclSynchronizer(
               backend,
-              source,
+              sources.byName(),
               notification,
               c.getInt("ksm.num.failed.refreshes.before.notification"));
       long frequency = c.getLong("ksm.refresh.frequency.ms");
