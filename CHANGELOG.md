@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+- Add `source.http.headers` (`SOURCE_HTTP_HEADERS`) to send extra headers, such as
+  an API key, with HTTP source requests (#133).
 - Rebuild the Docker image on the `eclipse-temurin:25-jre-noble` index of
   2026-12-02, whose `ca-certificates` no longer trusts the emSign roots, and
   upgrade `ca-certificates` at build time (#138).
