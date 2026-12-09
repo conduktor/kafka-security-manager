@@ -127,7 +127,7 @@ def main():
     jar = directory / "ksm.jar"
     import shutil
 
-    shutil.copy2(B.ROOT / "target/kafka-security-manager-2.0.0.jar", jar)
+    shutil.copy2(B.ROOT / "target/kafka-security-manager-2.1.0.jar", jar)
     distro = B.download(next(c for c in B.MATRIX if c["version"] == "4.3.1"), args.cache.resolve())
     env = dict(
         os.environ,
