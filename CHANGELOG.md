@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.1/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- Rebuild the Docker image on the `eclipse-temurin:25-jre-noble` index of
+  2026-12-02, whose `ca-certificates` no longer trusts the emSign roots, and
+  upgrade `ca-certificates` at build time (#138).
+
 ## [2.0.0] - 2026-10-12
 
 - Rewrite KSM in Java 25 using only the public Kafka Admin API. Remove direct
