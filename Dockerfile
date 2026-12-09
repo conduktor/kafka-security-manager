@@ -15,7 +15,7 @@ RUN keytool -list -v -cacerts -storepass changeit \
         | while read -r alias; do keytool -delete -cacerts -storepass changeit -alias "$alias"; done \
     && ! keytool -list -v -cacerts -storepass changeit | grep -q 'O=eMudhra'
 WORKDIR /opt/ksm
-ARG JAR=target/kafka-security-manager-2.0.0.jar
+ARG JAR=target/kafka-security-manager-2.1.0.jar
 COPY --chown=10001:10001 ${JAR} lib/kafka-security-manager.jar
 COPY --chown=10001:10001 bin/ bin/
 COPY --chown=10001:10001 example/ example/

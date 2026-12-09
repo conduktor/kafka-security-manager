@@ -163,7 +163,7 @@ source.file.filename="""
             + "\n"
         )
         for extension in ("zip", "tar.gz"):
-            archive = ROOT / f"target/kafka-security-manager-2.0.0-bin.{extension}"
+            archive = ROOT / f"target/kafka-security-manager-2.1.0-bin.{extension}"
             unpacked = directory / extension
             unpacked.mkdir()
             if extension == "zip":

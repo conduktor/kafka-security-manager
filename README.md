@@ -1,12 +1,12 @@
 # Kafka Security Manager
 
-[![Docker image](https://img.shields.io/badge/Docker-v2.0.0-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/conduktor/kafka-security-manager)
+[![Docker image](https://img.shields.io/badge/Docker-v2.1.0-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/conduktor/kafka-security-manager)
 [![Java CI](https://github.com/conduktor/kafka-security-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/conduktor/kafka-security-manager/actions/workflows/ci.yml)
 
 Keep Kafka permissions in a reviewed file and let Kafka Security Manager (KSM) apply them. KSM runs as a **Docker container**, reads your CSV or YAML policy, and keeps your cluster's access control lists (ACLs) in sync with it.
 
 ```sh
-docker pull conduktor/kafka-security-manager:v2.0.0
+docker pull conduktor/kafka-security-manager:v2.1.0
 ```
 
 Available for **amd64 and arm64**, with Java included. KSM is an open-source project by [Conduktor](https://www.conduktor.io/). Upgrading from KSM 1? Start with the [migration guide](docs/migration.md).
@@ -58,7 +58,7 @@ Add your Kafka authentication and TLS settings using the [configuration guide](d
 mkdir -p ksm
 docker run --rm --env-file ksm.env \
   -e KSM_EXTRACT_ENABLE=true \
-  conduktor/kafka-security-manager:v2.0.0 > ksm/acls.csv
+  conduktor/kafka-security-manager:v2.1.0 > ksm/acls.csv
 ```
 
 Check that the export succeeded, then edit `ksm/acls.csv`. The [policy format guide](docs/policies.md) includes CSV and YAML examples.
@@ -68,7 +68,7 @@ Check that the export succeeded, then edit `ksm/acls.csv`. The [policy format gu
 ```sh
 docker run --rm --env-file ksm.env \
   -v "$PWD/ksm:/config:ro" \
-  conduktor/kafka-security-manager:v2.0.0 --dry-run
+  conduktor/kafka-security-manager:v2.1.0 --dry-run
 ```
 
 The container runs as user `10001`; the mounted directory and policy must be readable by that user. Mount the whole directory so KSM sees new policy files when you replace them.
@@ -81,7 +81,7 @@ To synchronize once and exit:
 docker run --rm --env-file ksm.env \
   -v "$PWD/ksm:/config:ro" \
   -e KSM_READONLY=false -e KSM_REFRESH_FREQUENCY_MS=0 \
-  conduktor/kafka-security-manager:v2.0.0
+  conduktor/kafka-security-manager:v2.1.0
 ```
 
 For continuous synchronization, run one KSM instance for this ACL scope:
@@ -90,14 +90,14 @@ For continuous synchronization, run one KSM instance for this ACL scope:
 docker run -d --name ksm --restart unless-stopped --env-file ksm.env \
   -v "$PWD/ksm:/config:ro" \
   -e KSM_READONLY=false \
-  conduktor/kafka-security-manager:v2.0.0
+  conduktor/kafka-security-manager:v2.1.0
 ```
 
 KSM checks the source every 10 seconds by default. Publish file changes by writing a complete temporary file and renaming it over `acls.csv`; editing the live file in place can expose an incomplete policy. An invalid or unavailable source aborts that attempt without treating it as an empty policy.
 
 Synchronization is disabled by default (`KSM_READONLY=true`). Use `--dry-run` to read and preview, and `KSM_READONLY=false` to enable writes. The [configuration guide](docs/configuration.md) covers other sources, notifications and error handling.
 
-Prefer to run without Docker? Download the executable JAR or ZIP/tar.gz from the [release](https://github.com/conduktor/kafka-security-manager/releases/tag/v2.0.0). You'll need Java 25; the archive launcher accepts `-Dconfig.file=/path/to/ksm.conf`.
+Prefer to run without Docker? Download the executable JAR or ZIP/tar.gz from the [release](https://github.com/conduktor/kafka-security-manager/releases/tag/v2.1.0). You'll need Java 25; the archive launcher accepts `-Dconfig.file=/path/to/ksm.conf`.
 
 ## If you need KSM, you probably need Conduktor
 
@@ -118,7 +118,7 @@ Licensed under [MIT](LICENSE.txt).
 <summary>Compatibility and supported versions</summary>
 
 - KSM 2 runs on **Java 25 LTS**, included in the Docker image. Your Kafka brokers can use a different Java runtime.
-- Docker images support **linux/amd64 and linux/arm64**. Pin `conduktor/kafka-security-manager:v2.0.0` for this release. `latest` follows KSM 2; historical `v1.x-release` tags remain Scala builds.
+- Docker images support **linux/amd64 and linux/arm64**. Pin `conduktor/kafka-security-manager:v2.1.0` for this release. `latest` follows KSM 2; historical `v1.x-release` tags remain Scala builds.
 - The minimum qualified Kafka release is **2.8.2**. Exact tested releases: **2.8.2, 3.9.2, 4.0.2, 4.1.2, 4.2.2 and 4.3.1**. Unlisted releases are not covered by this qualification.
 - KSM uses Kafka's public Admin API (`describeAcls`, `createAcls`, `deleteAcls`). It does not connect to ZooKeeper or need a metadata-backend setting.
 - Tests cover PLAINTEXT, SASL/PLAIN, mTLS, SASL/PLAIN over TLS and SCRAM-SHA-512 over TLS, with an enabled authorizer and a non-super-user KSM identity.
