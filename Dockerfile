@@ -6,6 +6,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends tini \
     && apt-get install -y --no-install-recommends --only-upgrade ca-certificates libfreetype6 libpng16-16t64 \
     && rm -rf /var/lib/apt/lists/*
+# Java reads its own truststore, not Ubuntu's. The JRE's still trusts eMudhra's emSign Root CA - G1,
+# which Ubuntu removed with the other eMudhra roots. Delete eMudhra roots; fail if one remains.
+RUN keytool -list -v -cacerts -storepass changeit \
+        | awk '/^Alias name: /{a=substr($0,13)} /^Owner: / && /O=eMudhra/{print a}' \
+        | while read -r alias; do keytool -delete -cacerts -storepass changeit -alias "$alias"; done \
+    && ! keytool -list -v -cacerts -storepass changeit | grep -q 'O=eMudhra'
 WORKDIR /opt/ksm
 ARG JAR=target/kafka-security-manager-2.0.0.jar
 COPY --chown=10001:10001 ${JAR} lib/kafka-security-manager.jar
