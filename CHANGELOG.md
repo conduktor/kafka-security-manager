@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   upgrade `ca-certificates` at build time (#138).
 - Remove eMudhra's emSign Root CA - G1 from the image's Java truststore. Java
   does not use Ubuntu's store, and the JRE still trusted this root.
+- Update `google-auth-library-oauth2-http` to 1.59.0, which brings Guava 33.7.2
+  (CVE-2026-102554). The Docker image also upgrades glibc, OpenSSL, expat, zstd
+  and util-linux to their Ubuntu security releases at build time.
 
 ## [2.0.0] - 2026-10-12
 
