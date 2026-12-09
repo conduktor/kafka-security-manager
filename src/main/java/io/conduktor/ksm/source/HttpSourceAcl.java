@@ -47,26 +47,7 @@ public final class HttpSourceAcl extends RemoteSourceAcl {
    * Errors name the header, never its value: values usually carry credentials.
    */
   static Map<String, String> customHeaders(Config config) {
-    if (!config.hasPath("headers")) return Map.of();
-    ConfigValue value = config.getValue("headers");
-    ConfigObject object =
-        switch (value.valueType()) {
-          case OBJECT -> config.getObject("headers");
-          case STRING -> {
-            try {
-              yield ConfigFactory.parseString(
-                      (String) value.unwrapped(),
-                      ConfigParseOptions.defaults().setSyntax(ConfigSyntax.JSON))
-                  .root();
-            } catch (ConfigException e) {
-              throw new IllegalArgumentException(
-                  "SOURCE_HTTP_HEADERS must be a JSON object of header names to values");
-            }
-          }
-          default ->
-              throw new IllegalArgumentException(
-                  "source.http.headers must be an object of header names to values");
-        };
+    ConfigObject object = ObjectSetting.read(config, "headers", "HTTP source headers");
     Map<String, String> result = new LinkedHashMap<>();
     Set<String> seen = new HashSet<>();
     var validator = HttpRequest.newBuilder(URI.create("http://localhost/"));
