@@ -1,4 +1,4 @@
-FROM eclipse-temurin:25-jre-noble@sha256:49fa0d811061f2b684eb8d32048c6697890e2b169e2cd6bd329d01f03848a606
+FROM eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
 # Refresh security fixes that landed after the pinned JRE image was built.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade ca-certificates libfreetype6 libpng16-16t64 \
