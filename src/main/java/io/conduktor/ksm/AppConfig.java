@@ -56,7 +56,11 @@ public final class AppConfig {
             "Source names may only contain letters, digits, '-' and '_'");
       if (entry.getValue().valueType() != ConfigValueType.OBJECT)
         throw new IllegalArgumentException("Source " + name + " must be an object");
-      Config section = ((ConfigObject) entry.getValue()).toConfig();
+      // A source's own keys are paths, so "auth.token" in KSM_SOURCES JSON means auth { token }.
+      // Nested objects keep literal keys: header names may contain dots.
+      Config section = ConfigFactory.empty();
+      for (var setting : ((ConfigObject) entry.getValue()).entrySet())
+        section = section.withValue(setting.getKey(), setting.getValue());
       if (!section.hasPath("class")
           || section.getValue("class").valueType() != ConfigValueType.STRING)
         throw new IllegalArgumentException("Source " + name + " needs a class");

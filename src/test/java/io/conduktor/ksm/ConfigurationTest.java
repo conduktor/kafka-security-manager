@@ -2,9 +2,12 @@ package io.conduktor.ksm;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.sun.net.httpserver.HttpServer;
 import com.typesafe.config.*;
 import io.conduktor.ksm.parser.AclParserRegistry;
 import io.conduktor.ksm.source.*;
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.nio.file.*;
 import java.util.*;
 import java.util.Optional;
@@ -124,6 +127,55 @@ class ConfigurationTest {
     var config = ConfigFactory.parseMap(Map.of("sources", json)).withFallback(ConfigFactory.load());
     try (var sources = new AppConfig(config).sources()) {
       assertEquals("teams", sources.byName().get("teams").fetch().orElseThrow().document());
+    }
+  }
+
+  @Test
+  void dottedKeysInKsmSourcesJsonAreSettingPaths() throws Exception {
+    Path teams = Files.writeString(temporary.resolve("teams.csv"), "teams");
+    var json =
+        "{\"teams\": {\"class\": \"io.conduktor.ksm.source.FileSourceAcl\", \"max.bytes\": 3,"
+            + " \"filename\": \""
+            + teams
+            + "\"}}";
+    var config = ConfigFactory.parseMap(Map.of("sources", json)).withFallback(ConfigFactory.load());
+    try (var sources = new AppConfig(config).sources()) {
+      var error = assertThrows(IOException.class, () -> sources.byName().get("teams").fetch());
+      assertTrue(error.getMessage().contains("max.bytes"), error.getMessage());
+    }
+    var seen = new java.util.concurrent.ConcurrentHashMap<String, String>();
+    var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          var headers = exchange.getRequestHeaders();
+          seen.put(
+              exchange.getRequestURI().getPath(),
+              String.valueOf(headers.get("Authorization")) + " " + headers.get("X.trace"));
+          exchange.sendResponseHeaders(404, -1);
+          exchange.close();
+        });
+    server.start();
+    try {
+      String base = "http://127.0.0.1:" + server.getAddress().getPort();
+      var both =
+          "{\"gh\": {\"class\": \"io.conduktor.ksm.source.GitHubSourceAcl\", \"hostname\": \""
+              + base
+              + "\", \"user\": \"u\", \"repo\": \"r\", \"filepath\": \"acls.csv\","
+              + " \"auth.token\": \"t0k\"},"
+              + " \"api\": {\"class\": \"io.conduktor.ksm.source.HttpSourceAcl\", \"url\": \""
+              + base
+              + "/api.csv\", \"headers\": {\"X.Trace\": \"1\"}}}";
+      var app =
+          new AppConfig(
+              ConfigFactory.parseMap(Map.of("sources", both)).withFallback(ConfigFactory.load()));
+      try (var sources = app.sources()) {
+        for (var source : sources.byName().values()) assertThrows(IOException.class, source::fetch);
+      }
+      assertEquals("[Bearer t0k] null", seen.get("/repos/u/r/contents/acls.csv"));
+      assertEquals("null [1]", seen.get("/api.csv"));
+    } finally {
+      server.stop(0);
     }
   }
 

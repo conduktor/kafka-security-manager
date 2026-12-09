@@ -88,7 +88,7 @@ sources {
 }
 ```
 
-Without a configuration file, set the same structure as a JSON object in `KSM_SOURCES`. Setting both `SOURCE_CLASS` and `sources` is a configuration error. Names may contain letters, digits, `-` and `_`.
+Without a configuration file, set the same structure as a JSON object in `KSM_SOURCES`. A source's own keys are setting paths there too, so `"auth.token"` sets `auth.token`; keys inside nested objects such as `headers` are kept as written. Setting both `SOURCE_CLASS` and `sources` is a configuration error. Names may contain letters, digits, `-` and `_`.
 
 A named source does not inherit the `SOURCE_*` variables or the example locations of the single-source settings: a forgotten `filename` or `repo` fails at startup instead of reading the example policy. It does get the protocol defaults in `source.named-defaults` (HTTP method, parser and `auth.type`, GitHub and GitLab hostnames and branch, Bitbucket Cloud API URL) and the limits in `source.defaults`.
 
