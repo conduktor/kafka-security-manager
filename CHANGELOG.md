@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Rebuild the Docker image on the `eclipse-temurin:25-jre-noble` index of
   2026-12-02, whose `ca-certificates` no longer trusts the emSign roots, and
   upgrade `ca-certificates` at build time (#138).
+- Remove eMudhra's emSign Root CA - G1 from the image's Java truststore. Java
+  does not use Ubuntu's store, and the JRE still trusted this root.
 
 ## [2.0.0] - 2026-10-12
 
