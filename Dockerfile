@@ -5,6 +5,8 @@ FROM eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tini \
     && apt-get install -y --no-install-recommends --only-upgrade ca-certificates libfreetype6 libpng16-16t64 \
+        libc6 libc-bin locales libssl3t64 openssl libexpat1 libzstd1 \
+        util-linux bsdutils mount libblkid1 libmount1 libsmartcols1 libuuid1 \
     && rm -rf /var/lib/apt/lists/*
 # Java reads its own truststore, not Ubuntu's. The JRE's still trusts eMudhra's emSign Root CA - G1,
 # which Ubuntu removed with the other eMudhra roots. Delete eMudhra roots; fail if one remains.
