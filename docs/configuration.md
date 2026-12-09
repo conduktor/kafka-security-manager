@@ -40,7 +40,7 @@ Built-ins retain their `io.conduktor.ksm.source.*` names and environment mapping
 | Class | Prefix | Values |
 | --- | --- | --- |
 | `FileSourceAcl` | `source.file` | `filename` / `SOURCE_FILE_FILENAME` |
-| `HttpSourceAcl` | `source.http` | `url`, `parser`, `method`, `auth.type` |
+| `HttpSourceAcl` | `source.http` | `url`, `parser`, `method`, `auth.type`; optional `headers` |
 | `GitHubSourceAcl` | `source.github` | `user`, `repo`, `filepath`, `branch`, `hostname`; optional `auth.basic` or `auth.token` |
 | `GitLabSourceAcl` | `source.gitlab` | `repoid`, `filepath`, `branch`, `hostname`, `accesstoken` |
 | `BitbucketServerSourceAcl` | `source.bitbucket-server` | `hostname`, `port`, `protocol`, `project`, `repo`, `filepath`, optional `branch`, `auth.username/password` |
@@ -54,6 +54,14 @@ Repository paths and branches are URL-encoded. Redirects are rejected, preventin
 Publish local policy changes by writing a complete temporary file in the same directory and atomically renaming it over the configured filename. Do not truncate and rewrite the live file: even a syntactically valid partial policy is authoritative. A file mounted individually into a container may remain attached to its old inode after replacement; mount the containing directory when updating files this way.
 
 HTTP authentication supports `NONE` and `googleiam` (also `GOOGLE_IAM`). Google IAM uses `auth.googleiam.target-audience` and optional JSON `service-account-key`; otherwise it uses application default credentials implementing `IdTokenProvider`. The historical `service-account` field does not enable impersonation. Unknown authentication types fail configuration.
+
+`source.http.headers` adds request headers, for example an API key or a bearer token for an endpoint that Google IAM does not cover. Set it as an object in a configuration file, or as a JSON object in `SOURCE_HTTP_HEADERS`:
+
+```sh
+SOURCE_HTTP_HEADERS='{"Authorization": "Bearer <token>", "X-Team": "platform"}'
+```
+
+KSM rejects invalid or restricted header names, `If-None-Match` and `If-Modified-Since` (it uses them for change detection), and `Authorization` when `auth.type` already provides it. Configuration errors name the header but never print its value.
 
 S3 uses AWS SDK v2; review credential-provider precedence if multiple credential sources were configured. `source.s3.endpoint` supports a custom endpoint and enables path-style addressing. Provider compatibility beyond the local S3 HTTP contract tests requires separate qualification.
 
