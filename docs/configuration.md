@@ -78,7 +78,7 @@ SOURCE_EXEC_COMMAND='["/opt/acls/export", "--env", "prod"]'
 - When the program fails, the first 2 KiB of its standard error go to the KSM log, with line breaks folded. Don't print secrets there.
 - The program runs at every cycle (`KSM_REFRESH_FREQUENCY_MS`, 10 seconds by default); KSM compares its output with Kafka each time.
 
-The Docker image starts Java as PID 1, and Java does not reap orphaned processes. If the program starts its own child processes, run the container with `docker run --init` (or an equivalent init) so that children KSM kills don't remain as zombies.
+The Docker image runs KSM under [tini](https://github.com/krallin/tini), which reaps the processes KSM kills, so they don't remain as zombies. If you replace the image's entrypoint, keep an init as PID 1, for example with `docker run --init`.
 
 S3 uses AWS SDK v2; review credential-provider precedence if multiple credential sources were configured. `source.s3.endpoint` supports a custom endpoint and enables path-style addressing. Provider compatibility beyond the local S3 HTTP contract tests requires separate qualification.
 
