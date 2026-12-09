@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - Read ACLs from several named sources with `sources` (`KSM_SOURCES`) and apply
   their union. A source that fails fails the whole cycle, so its ACLs are never
   deleted. `SOURCE_CLASS` keeps working unchanged (#101).
+- Add `ExecSourceAcl` to read the policy from a program's standard output. The
+  program runs without a shell, without KSM's credential variables, under a
+  timeout and an output limit; a nonzero exit fails the cycle (#125).
 - Rebuild the Docker image on the `eclipse-temurin:25-jre-noble` index of
   2026-12-02, whose `ca-certificates` no longer trusts the emSign roots, and
   upgrade `ca-certificates` at build time (#138).

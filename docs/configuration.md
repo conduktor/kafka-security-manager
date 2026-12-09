@@ -46,6 +46,7 @@ Built-ins retain their `io.conduktor.ksm.source.*` names and environment mapping
 | `BitbucketServerSourceAcl` | `source.bitbucket-server` | `hostname`, `port`, `protocol`, `project`, `repo`, `filepath`, optional `branch`, `auth.username/password` |
 | `BitbucketCloudSourceAcl` | `source.bitbucket-cloud` | `api.url`, `organization`, `repo`, `filepath`, `auth.username/password`; optional `branch`, default master |
 | `S3SourceAcl` | `source.s3` | `region`, `bucketname`, `objectkey`; AWS SDK v2 default credential chain |
+| `ExecSourceAcl` | `source.exec` | `command` / `SOURCE_EXEC_COMMAND` (JSON array), `parser` / `SOURCE_EXEC_PARSER` (`csv` default, or `yaml`) |
 
 Repository paths and branches are URL-encoded. Redirects are rejected, preventing authentication headers from being forwarded to another destination. ETag/Last-Modified are used when provided; otherwise KSM fetches again and compares ACL sets.
 
@@ -62,6 +63,22 @@ SOURCE_HTTP_HEADERS='{"Authorization": "Bearer <token>", "X-Team": "platform"}'
 ```
 
 KSM rejects invalid or restricted header names, `If-None-Match` and `If-Modified-Since` (it uses them for change detection), and `Authorization` when `auth.type` already provides it. Configuration errors name the header but never print its value.
+
+`ExecSourceAcl` runs a program and reads the policy from its standard output, for a policy kept somewhere KSM has no source for (a database, a directory of files, an internal API) without writing a Java extension:
+
+```sh
+SOURCE_CLASS=io.conduktor.ksm.source.ExecSourceAcl
+SOURCE_EXEC_COMMAND='["/opt/acls/export", "--env", "prod"]'
+```
+
+- KSM starts the program directly with these arguments, never through a shell: no expansion, quoting or `;` is interpreted.
+- The program inherits KSM's environment except the variables that carry KSM's own credentials and settings: `ADMIN_CLIENT_*`, `SOURCE_*`, `NOTIFICATION_*`, `KSM_SOURCES`, `JAVA_TOOL_OPTIONS` and `JDK_JAVA_OPTIONS`. Pass its settings under other names. It still runs as the KSM user and can read whatever KSM can read.
+- Standard input is closed. Only exit code 0 counts: any other code fails the cycle and nothing is applied. Empty output fails parsing, but output with only a CSV header is an empty policy that removes every ACL.
+- The program must finish within `request.timeout.ms` and print at most `max.bytes`. Otherwise, and on shutdown or when the cycle exceeds `KSM_CYCLE_TIMEOUT_MS`, KSM kills it and the processes it started.
+- When the program fails, the first 2 KiB of its standard error go to the KSM log, with line breaks folded. Don't print secrets there.
+- The program runs at every cycle (`KSM_REFRESH_FREQUENCY_MS`, 10 seconds by default); KSM compares its output with Kafka each time.
+
+The Docker image starts Java as PID 1, and Java does not reap orphaned processes. If the program starts its own child processes, run the container with `docker run --init` (or an equivalent init) so that children KSM kills don't remain as zombies.
 
 S3 uses AWS SDK v2; review credential-provider precedence if multiple credential sources were configured. `source.s3.endpoint` supports a custom endpoint and enables path-style addressing. Provider compatibility beyond the local S3 HTTP contract tests requires separate qualification.
 

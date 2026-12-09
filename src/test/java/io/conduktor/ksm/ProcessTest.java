@@ -143,6 +143,44 @@ class ProcessTest {
   }
 
   @Test
+  void execSourceProgramNeverSeesKsmCredentials() throws Exception {
+    Path script = temp.resolve("export.sh");
+    Files.writeString(
+        script,
+        """
+        #!/bin/sh
+        if env | grep -qE '^(ADMIN_CLIENT_|SOURCE_|NOTIFICATION_|KSM_SOURCES=|JAVA_TOOL_OPTIONS=)'; then
+          echo leaked >&2
+          exit 7
+        fi
+        printf '%s\\n' 'KafkaPrincipal,ResourceType,PatternType,ResourceName,Operation,PermissionType,Host'
+        """);
+    assertTrue(script.toFile().setExecutable(true));
+    var result =
+        invoke(
+            """
+                ksm { readonly=false, refresh.frequency.ms=0, cycle.timeout.ms=8000 }
+                authorizer.admin-client-config {
+                  "bootstrap.servers"="127.0.0.1:1"
+                  "default.api.timeout.ms"=1000
+                  "request.timeout.ms"=500
+                }
+                """,
+            Map.of(
+                "SOURCE_CLASS", "io.conduktor.ksm.source.ExecSourceAcl",
+                "SOURCE_EXEC_COMMAND", "[\"" + script + "\"]",
+                "ADMIN_CLIENT_SASL_JAAS_CONFIG", "sensitive-jaas",
+                "NOTIFICATION_SLACK_WEBHOOK", "https://hooks.invalid/secret"),
+            List.of());
+    assertEquals(1, result.code);
+    assertFalse(result.err.contains("reading source"), result.err);
+    assertFalse(result.err.contains("exited with code"), result.err);
+    assertTrue(
+        result.err.contains("reading Kafka ACLs") || result.err.contains("Cycle exceeded"),
+        result.err);
+  }
+
+  @Test
   void invalidModeConfigurationFailsBeforeConnectingAndDoesNotEchoValues() throws Exception {
     var invalid = invoke("ksm.readonly=\"sensitive-invalid-value\"", Map.of(), List.of());
     assertEquals(2, invalid.code);
