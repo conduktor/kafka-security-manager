@@ -109,6 +109,52 @@ class SourceTest {
     }
   }
 
+  @Test
+  void httpSendsConfiguredHeadersOnEveryRequest() throws Exception {
+    var config =
+        ConfigFactory.parseString("headers { Authorization = \"Bearer t0k\", X-Api-Key = k1 }");
+    try (var source = http(config)) {
+      source.fetch().orElseThrow().accept().run();
+      assertEquals("Bearer t0k", requestHeaders.get().getFirst("Authorization"));
+      assertEquals("k1", requestHeaders.get().getFirst("X-Api-Key"));
+      status.set(304);
+      assertTrue(source.fetch().isEmpty());
+      assertEquals("k1", requestHeaders.get().getFirst("X-Api-Key"));
+      assertEquals("\"v1\"", requestHeaders.get().getFirst("If-None-Match"));
+    }
+  }
+
+  @Test
+  void httpHeadersAcceptAJsonObjectStringFromTheEnvironment() throws Exception {
+    var config = ConfigFactory.parseMap(Map.of("headers", "{\"X-Api-Key\": \"a,b:c=d\"}"));
+    try (var source = http(config)) {
+      source.fetch().orElseThrow();
+      assertEquals("a,b:c=d", requestHeaders.get().getFirst("X-Api-Key"));
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "headers { If-None-Match = s3cr3t }",
+        "headers { if-modified-since = s3cr3t }",
+        "headers { Host = s3cr3t }",
+        "headers { \"Bad Header\" = s3cr3t }",
+        "headers { X-A = s3cr3t, x-a = s3cr3t }",
+        "headers { X-A { nested = s3cr3t } }",
+        "headers = [s3cr3t]",
+        "headers = \"s3cr3t\"",
+        "headers { X-A = \"s3cr3t\\r\\nInjected: yes\" }",
+        "auth { type = googleiam, googleiam.target-audience = aud }\n"
+            + "headers { authorization = s3cr3t }"
+      })
+  void invalidHttpHeadersFailConfigurationWithoutEchoingValues(String config) {
+    var error =
+        assertThrows(
+            IllegalArgumentException.class, () -> http(ConfigFactory.parseString(config)).close());
+    assertFalse(error.getMessage().contains("s3cr3t"), error.getMessage());
+  }
+
   @ParameterizedTest
   @ValueSource(ints = {301, 302, 304, 401, 403, 404, 500})
   void firstHttpErrorNeverMeansUnchanged(int code) {
